@@ -3,13 +3,18 @@ name: CI
 # Publishing, see docs/WEBUI.md "Hosting":
 #   tag v* (on main)   -> GitHub release with the firmware and page; this is the release build
 #   push to devel      -> rolling "devel-build" prerelease, replaced every time
-#   either of those    -> GitHub Pages rebuilt from the latest release plus the devel build
+#   "Run workflow" on main (Actions tab, or: gh workflow run CI --ref main)
+#                      -> rolling "page-build" prerelease holding main's page only; the site
+#                         root then serves that page with the latest release's firmware
+#   any of those       -> GitHub Pages rebuilt from the latest release, the page build if
+#                         there is one, and the devel build
 # Pushes to main without a tag are built and tested only.
 on:
   push:
     branches: [main, devel]
     tags: ['v*']
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -106,6 +111,11 @@ jobs:
             firmware/build/manifest.json
             web.tar.gz
           generate_release_notes: true
+      # The release carries its own page, which is now the newest: drop any page-only build.
+      - name: Remove the page-only build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release delete page-build --cleanup-tag --yes || true
 
   devel:
     name: Publish development build
@@ -132,15 +142,38 @@ jobs:
           gh release upload devel-build --clobber \
             firmware/build/elrs_sim_rx.uf2 firmware/build/elrs_sim_rx_lite.uf2 firmware/build/manifest.json web.tar.gz
 
+  page:
+    name: Publish page only
+    # Started by hand on main. Publishes main's page to the site root without a new version:
+    # the firmware offered there stays the latest v* release, so the page must work with it.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    needs: [firmware, web]
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Replace the rolling page-build prerelease
+        run: |
+          tar czf web.tar.gz -C web .
+          git tag -f page-build
+          git push -f origin page-build
+          gh release view page-build >/dev/null 2>&1 || gh release create page-build --prerelease \
+            --title "Page build" --notes "The page from main, published to the site root between releases. Removed by the next release."
+          gh release upload page-build --clobber web.tar.gz
+
   pages:
     name: Publish GitHub Pages
-    # Runs after whichever of release / devel ran. The github-pages environment must allow
-    # deployments from the devel branch and from v* tags (repo Settings > Environments).
+    # Runs after whichever of release / devel / page ran. The github-pages environment must
+    # allow deployments from the main and devel branches and from v* tags (repo Settings >
+    # Environments).
     if: >-
-      always() && github.event_name == 'push' &&
-      (needs.release.result == 'success' || needs.devel.result == 'success')
+      always() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      (needs.release.result == 'success' || needs.devel.result == 'success' || needs.page.result == 'success')
     runs-on: ubuntu-latest
-    needs: [release, devel]
+    needs: [release, devel, page]
     permissions:
       contents: read
       pages: write
@@ -152,17 +185,18 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
-      - name: Fetch the latest release and the devel build
+      - name: Fetch the latest release, the page build and the devel build
         run: |
-          mkdir -p chan/release chan/devel
+          mkdir -p chan/release chan/devel chan/page
           # "gh release view" with no tag is the latest full release, never a prerelease
           if tag=$(gh release view --json tagName -q .tagName 2>/dev/null); then
             gh release download "$tag" --dir chan/release --pattern '*.uf2' --pattern manifest.json --pattern web.tar.gz
           fi
           gh release download devel-build --dir chan/devel --pattern '*.uf2' --pattern manifest.json --pattern web.tar.gz || true
+          gh release download page-build --dir chan/page --pattern web.tar.gz || true
       - name: Assemble site
         run: |
-          tools/assemble_site.py --out site --release chan/release --devel chan/devel
+          tools/assemble_site.py --out site --release chan/release --devel chan/devel --page chan/page
           # Custom domain: set CNAME in repo variable PAGES_CNAME, or leave unset.
           if [ -n "${{ vars.PAGES_CNAME }}" ]; then echo "${{ vars.PAGES_CNAME }}" > site/CNAME; fi
       - uses: actions/configure-pages@v5
