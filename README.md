@@ -1,4 +1,6 @@
-# ELRS Sim RX
+<p align="center"><img src="web/favicon.svg" width="96" height="96" alt="ELRS Sim RX logo"></p>
+
+<h1 align="center">ELRS Sim RX</h1>
 
 An ExpressLRS receiver to USB gamepad adapter for FPV simulators, built on an RP2040. Plug it
 in, bind your radio to it, and the radio shows up as a game controller in Liftoff,
