@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Assemble the GitHub Pages site from a release channel and a development channel.
 
-    tools/assemble_site.py --out site [--release DIR] [--devel DIR]
+    tools/assemble_site.py --out site [--release DIR] [--devel DIR] [--page DIR]
 
 Each DIR holds what a build publishes: the UF2 files, their manifest.json, and the web page
-either as web.tar.gz or as a web/ folder. Layout written to --out:
+either as web.tar.gz or as a web/ folder. --page DIR holds a page alone, published between
+releases: it replaces the release's page at the site root and changes nothing else.
+Layout written to --out:
 
     index.html, picoboot.js      the release page, or a short notice if there is no release yet
     firmware/*.uf2               release builds
@@ -52,6 +54,10 @@ def load(d):
     return json.load(open(os.path.join(d, "manifest.json")))["files"]
 
 
+def has_web(d):
+    return os.path.isfile(os.path.join(d, "web.tar.gz")) or os.path.isdir(os.path.join(d, "web"))
+
+
 def put_web(src, dst):
     os.makedirs(dst, exist_ok=True)
     tgz = os.path.join(src, "web.tar.gz")
@@ -80,6 +86,7 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--release")
     ap.add_argument("--devel")
+    ap.add_argument("--page")
     a = ap.parse_args()
     rel, dev = load(a.release), load(a.devel)
     if not rel and not dev:
@@ -89,7 +96,9 @@ def main():
     os.makedirs(a.out, exist_ok=True)
     rel_e = []
     if rel:
-        put_web(a.release, a.out)
+        page = a.page if a.page and has_web(a.page) else a.release
+        put_web(page, a.out)
+        print("root page from %s" % ("the page build" if page != a.release else "the release"))
         rel_e = entries(rel, a.release, fw, "", "release", "")
         json.dump({"files": rel_e}, open(os.path.join(fw, "manifest.json"), "w"), indent=2)
     else:

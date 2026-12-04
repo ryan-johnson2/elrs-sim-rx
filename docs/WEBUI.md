@@ -20,22 +20,30 @@ Options, all of which work with the same file:
 
 ### What gets published
 
-Two channels, set up in `.github/workflows/ci.yml` and not yet run against a real repository:
+Two channels and a page-only update, set up in `.github/workflows/ci.yml` and not yet run against a real repository:
 
 | Channel | Comes from | Published as |
 |---------|------------|--------------|
 | Release | a `v*` tag on `main` | A GitHub release with both UF2 files, their manifest and the page. The site root serves this page |
 | Development | every push to `devel` | A rolling prerelease named `devel-build`, replaced each time. Served at `/devel/` |
+| Page only | "Run workflow" on `main`, started by hand | A rolling prerelease named `page-build` holding `main`'s page and nothing else. The site root serves this page in place of the release's; the firmware offered there is unchanged |
 
-After either one, the `pages` job downloads the latest release and the devel build and runs
-`tools/assemble_site.py`, which lays out the site. The site root is the release page and lists
-only the release firmware, so it changes only when a version is tagged. The `/devel/` page
+After any of these, the `pages` job downloads the latest release, the page build if there is
+one and the devel build, and runs `tools/assemble_site.py`, which lays out the site. The site
+root lists only the release firmware, so the firmware there changes only when a version is
+tagged. The `/devel/` page
 lists the development firmware first, then the release builds. Pushes to `main` without a tag
 are built and tested but not published. Until the first release exists, the site root is a
 short notice that links to `/devel/`.
 
+To update the page at the site root without a new version (a wording fix, an icon), push the
+change to `main`, then start the workflow by hand on `main`: Actions > CI > Run workflow, or
+`gh workflow run CI --ref main`. It runs the tests, then publishes the page. That page is
+served with the last released firmware, so it must still work with it. The next `v*` release
+removes `page-build`, since the release's own page is then the newest.
+
 One-time repository setup: Pages source set to "GitHub Actions", and the `github-pages`
-environment allowed to deploy from the `devel` branch and from `v*` tags.
+environment allowed to deploy from the `main` and `devel` branches and from `v*` tags.
 
 The firmware's USB product string tells users what they plugged in; the README and the
 device's `help` output point at the hosted URL.
