@@ -26,6 +26,7 @@ NO_RELEASE = """<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ELRS Sim RX</title>
+<link rel="icon" href="devel/favicon.svg" type="image/svg+xml">
 <style>
   body { margin: 0; font: 16px/1.5 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: #f6f7f9; color: #1b1f24; }
   main { max-width: 34rem; margin: 15vh auto 0; padding: 0 16px; }
